@@ -1,0 +1,155 @@
+1
+00:00:05,000 --> 00:00:11,604
+Le projet est ouvert dans VS Code. On commence par le dossier src, qui contient tout le code de l’API.
+
+2
+00:00:11,604 --> 00:00:17,480
+Chaque couche a son dossier : routes, contrôleurs, services, middlewares et validations.
+
+3
+00:00:17,480 --> 00:00:23,772
+On ouvre le service des utilisateurs : c’est lui qui crée les comptes et gère les mots de passe.
+
+4
+00:00:23,772 --> 00:00:30,116
+À la ligne 28, bcrypt transforme le mot de passe en empreinte. Seule l’empreinte est enregistrée.
+
+5
+00:00:30,116 --> 00:00:35,316
+Vérifions-le en pratique : on crée un petit fichier d’essai, essai-hash.js.
+
+6
+00:00:35,316 --> 00:00:43,266
+On hache deux fois le même mot de passe, puis on compare un bon et un mauvais mot de passe.
+
+7
+00:00:43,266 --> 00:00:46,854
+On ouvre le terminal et on lance le fichier.
+
+8
+00:00:46,854 --> 00:00:53,718
+Même mot de passe, mais deux empreintes différentes grâce au sel. La comparaison reconnaît pourtant le bon.
+
+9
+00:00:53,718 --> 00:00:59,438
+On crée maintenant la base PostgreSQL et ses tables avec la commande npm run db:init.
+
+10
+00:00:59,438 --> 00:01:06,042
+Puis on ajoute les comptes de démonstration : administrateur, superviseur, techniciens et utilisateur.
+
+11
+00:01:06,042 --> 00:01:10,878
+On démarre le serveur avec npm start. L’API répond sur le port 3000.
+
+12
+00:01:10,878 --> 00:01:18,934
+Dans le navigateur, Swagger présente toutes les opérations de l’API et permet de les essayer en direct.
+
+13
+00:01:18,934 --> 00:01:30,114
+Dieynaba Ba crée son compte. L’API répond 201 : compte créé, et le mot de passe n’est jamais renvoyé.
+
+14
+00:01:30,114 --> 00:01:39,604
+Elle se connecte. Le serveur vérifie le mot de passe avec bcrypt, puis renvoie un jeton JWT.
+
+15
+00:01:39,604 --> 00:01:44,989
+Elle colle le jeton dans Authorize : il accompagnera toutes ses requêtes.
+
+16
+00:01:44,989 --> 00:01:56,279
+Elle signale une imprimante en panne. La réclamation est créée avec le statut OUVERTE.
+
+17
+00:01:56,279 --> 00:02:03,867
+Elle essaie d’ouvrir les statistiques : refus 403, car son rôle ne donne pas cette permission.
+
+18
+00:02:03,867 --> 00:02:18,042
+Samuel, le superviseur, se connecte avec son compte.
+
+19
+00:02:18,042 --> 00:02:29,657
+Il affecte la réclamation n° 2 à Thierry, le technicien n° 3. Le statut devient AFFECTEE.
+
+20
+00:02:29,657 --> 00:02:43,832
+Thierry, le technicien, se connecte à son tour.
+
+21
+00:02:43,832 --> 00:02:54,612
+Il commence le travail : le statut passe à EN_COURS.
+
+22
+00:02:54,612 --> 00:03:05,077
+Il tente de clôturer sans avoir résolu : l’API refuse avec 409 et indique les statuts possibles.
+
+23
+00:03:05,077 --> 00:03:16,257
+La panne est réparée : il déclare la réclamation RESOLUE.
+
+24
+00:03:16,257 --> 00:03:30,432
+Dieynaba Ba se reconnecte pour vérifier le résultat.
+
+25
+00:03:30,432 --> 00:03:38,077
+Elle a reçu une notification à chaque étape de sa réclamation.
+
+26
+00:03:38,077 --> 00:03:49,367
+Tout fonctionne : elle clôture sa réclamation.
+
+27
+00:03:49,367 --> 00:03:55,503
+Vérifions maintenant dans la base : on ouvre pgAdmin et on déplie le serveur « Dieynaba Ba ».
+
+28
+00:03:55,503 --> 00:03:59,871
+On ouvre l’éditeur de requêtes sur la base reclamations_db.
+
+29
+00:03:59,871 --> 00:04:06,215
+On affiche les comptes : la base ne contient que des empreintes bcrypt, jamais les mots de passe.
+
+30
+00:04:06,215 --> 00:04:13,315
+Toute la vie de la réclamation de Dieynaba Ba est tracée : création, affectation, statuts, clôture.
+
+31
+00:04:13,315 --> 00:04:18,255
+Dans Postman, on demande la liste des réclamations sans être connecté.
+
+32
+00:04:18,255 --> 00:04:23,143
+Sans jeton, l’API répond 401 Unauthorized : l’accès est bien protégé.
+
+33
+00:04:23,143 --> 00:04:31,313
+On prépare maintenant la connexion de Dieynaba Ba : méthode POST et corps en JSON.
+
+34
+00:04:31,313 --> 00:04:37,813
+Dans l’onglet Tests, on écrit deux vérifications automatiques : le code 200 et la présence du jeton.
+
+35
+00:04:37,813 --> 00:04:42,389
+On envoie : la connexion réussit et l’API renvoie le jeton JWT.
+
+36
+00:04:42,389 --> 00:04:46,705
+L’onglet Test Results confirme que les deux tests passent.
+
+37
+00:04:46,705 --> 00:04:52,633
+Retour dans VS Code. On ouvre un second terminal, car le premier fait tourner le serveur.
+
+38
+00:04:52,633 --> 00:05:05,403
+On lance toute la collection Postman d’un seul coup avec Newman.
+
+39
+00:05:05,403 --> 00:05:09,563
+Résultat : 88 requêtes, 134 vérifications, aucun échec.

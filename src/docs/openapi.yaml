@@ -1,0 +1,546 @@
+openapi: 3.0.3
+info:
+  title: Dieynaba Ba – API de gestion des réclamations et incidents
+  version: 1.0.0
+  contact: { name: Dieynaba Ba }
+  description: |
+    1. Appelez `POST /auth/connexion` et copiez la valeur de `token`.
+    2. Cliquez sur **Authorize** et collez-la.
+
+    Cycle de vie : `OUVERTE → AFFECTEE → EN_COURS ⇄ EN_ATTENTE → RESOLUE → CLOTUREE`.
+    Une réclamation peut être rejetée avant traitement, ou rouverte après résolution.
+servers: [{ url: /api }]
+security: [{ jwt: [] }]
+tags:
+  - { name: Authentification }
+  - { name: Profil }
+  - { name: Utilisateurs, description: Administration des comptes }
+  - { name: Rôles }
+  - { name: Réclamations }
+  - { name: Interventions }
+  - { name: Communication }
+  - { name: Statistiques }
+
+paths:
+  /sante:
+    get:
+      tags: [Authentification]
+      summary: Vérifier que l'API répond
+      security: []
+      responses: { '200': { description: API disponible } }
+  /auth/inscription:
+    post:
+      tags: [Authentification]
+      summary: Créer un compte (rôle UTILISATEUR)
+      security: []
+      requestBody: { $ref: '#/components/requestBodies/Inscription' }
+      responses:
+        '201': { $ref: '#/components/responses/Utilisateur' }
+        '400': { $ref: '#/components/responses/Invalide' }
+        '409': { $ref: '#/components/responses/Conflit' }
+  /auth/connexion:
+    post:
+      tags: [Authentification]
+      summary: Se connecter et obtenir un jeton JWT
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [email, motDePasse]
+              properties:
+                email: { type: string, format: email, example: utilisateur@demo.test }
+                motDePasse: { type: string, format: password }
+      responses:
+        '200':
+          description: Connexion réussie
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  token: { type: string }
+                  type: { type: string, example: Bearer }
+                  expireDans: { type: string, example: 8h }
+                  utilisateur: { $ref: '#/components/schemas/Utilisateur' }
+        '401': { $ref: '#/components/responses/NonAuthentifie' }
+        '403': { $ref: '#/components/responses/Interdit' }
+        '429': { description: Trop de tentatives }
+
+  /profil:
+    get:
+      tags: [Profil]
+      summary: Consulter son profil et ses permissions
+      responses:
+        '200': { $ref: '#/components/responses/Utilisateur' }
+        '401': { $ref: '#/components/responses/NonAuthentifie' }
+    patch:
+      tags: [Profil]
+      summary: Modifier son profil
+      requestBody:
+        required: true
+        content: { application/json: { schema: { $ref: '#/components/schemas/Identite' } } }
+      responses:
+        '200': { $ref: '#/components/responses/Utilisateur' }
+        '400': { $ref: '#/components/responses/Invalide' }
+        '409': { $ref: '#/components/responses/Conflit' }
+  /profil/mot-de-passe:
+    put:
+      tags: [Profil]
+      summary: Changer son mot de passe
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [ancien, nouveau]
+              properties:
+                ancien: { type: string, format: password }
+                nouveau: { type: string, format: password, minLength: 8 }
+      responses:
+        '204': { description: Mot de passe modifié }
+        '400': { $ref: '#/components/responses/Invalide' }
+
+  /utilisateurs:
+    get:
+      tags: [Utilisateurs]
+      summary: Lister les comptes
+      parameters:
+        - { $ref: '#/components/parameters/page' }
+        - { $ref: '#/components/parameters/limite' }
+        - { name: role, in: query, schema: { $ref: '#/components/schemas/Role' } }
+        - { name: actif, in: query, schema: { type: boolean } }
+        - { name: recherche, in: query, schema: { type: string } }
+      responses:
+        '200':
+          description: Liste paginée
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - { $ref: '#/components/schemas/Page' }
+                  - { type: object, properties: { donnees: { type: array, items: { $ref: '#/components/schemas/Utilisateur' } } } }
+        '403': { $ref: '#/components/responses/Interdit' }
+    post:
+      tags: [Utilisateurs]
+      summary: Créer un compte avec un rôle
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              allOf:
+                - { $ref: '#/components/schemas/Inscription' }
+                - { type: object, required: [role], properties: { role: { $ref: '#/components/schemas/Role' } } }
+      responses:
+        '201': { $ref: '#/components/responses/Utilisateur' }
+        '400': { $ref: '#/components/responses/Invalide' }
+        '409': { $ref: '#/components/responses/Conflit' }
+  /utilisateurs/{id}:
+    parameters: [{ $ref: '#/components/parameters/id' }]
+    get:
+      tags: [Utilisateurs]
+      summary: Consulter un compte
+      responses:
+        '200': { $ref: '#/components/responses/Utilisateur' }
+        '404': { $ref: '#/components/responses/Introuvable' }
+    patch:
+      tags: [Utilisateurs]
+      summary: Modifier un compte, son rôle ou son état
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              allOf:
+                - { $ref: '#/components/schemas/Identite' }
+                - type: object
+                  properties:
+                    role: { $ref: '#/components/schemas/Role' }
+                    actif: { type: boolean }
+      responses:
+        '200': { $ref: '#/components/responses/Utilisateur' }
+        '404': { $ref: '#/components/responses/Introuvable' }
+        '409': { $ref: '#/components/responses/Conflit' }
+    delete:
+      tags: [Utilisateurs]
+      summary: Désactiver un compte (l'historique est conservé)
+      responses:
+        '200': { $ref: '#/components/responses/Utilisateur' }
+        '404': { $ref: '#/components/responses/Introuvable' }
+        '409': { $ref: '#/components/responses/Conflit' }
+
+  /roles:
+    get:
+      tags: [Rôles]
+      summary: Lister les rôles et leurs permissions
+      responses:
+        '200':
+          description: Rôles
+          content: { application/json: { schema: { type: array, items: { $ref: '#/components/schemas/RoleDetail' } } } }
+        '403': { $ref: '#/components/responses/Interdit' }
+  /permissions:
+    get:
+      tags: [Rôles]
+      summary: Lister les permissions disponibles
+      responses:
+        '200': { description: Permissions }
+        '403': { $ref: '#/components/responses/Interdit' }
+  /roles/{nom}/permissions:
+    put:
+      tags: [Rôles]
+      summary: Remplacer les permissions d'un rôle
+      parameters: [{ name: nom, in: path, required: true, schema: { $ref: '#/components/schemas/Role' } }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [permissions]
+              properties:
+                permissions: { type: array, items: { type: string }, example: ['reclamations:creer', 'interventions:traiter'] }
+      responses:
+        '200':
+          description: Rôle modifié
+          content: { application/json: { schema: { $ref: '#/components/schemas/RoleDetail' } } }
+        '400': { $ref: '#/components/responses/Invalide' }
+        '409': { $ref: '#/components/responses/Conflit' }
+
+  /reclamations:
+    get:
+      tags: [Réclamations]
+      summary: Lister les réclamations visibles, par priorité
+      parameters:
+        - { $ref: '#/components/parameters/page' }
+        - { $ref: '#/components/parameters/limite' }
+        - { name: statut, in: query, schema: { $ref: '#/components/schemas/Statut' } }
+        - { name: priorite, in: query, schema: { $ref: '#/components/schemas/Priorite' } }
+        - { name: categorie, in: query, schema: { $ref: '#/components/schemas/Categorie' } }
+        - { name: technicienId, in: query, schema: { type: integer } }
+        - { name: recherche, in: query, schema: { type: string } }
+      responses:
+        '200':
+          description: Liste paginée
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - { $ref: '#/components/schemas/Page' }
+                  - { type: object, properties: { donnees: { type: array, items: { $ref: '#/components/schemas/Reclamation' } } } }
+        '400': { $ref: '#/components/responses/Invalide' }
+    post:
+      tags: [Réclamations]
+      summary: Déposer une réclamation
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              allOf:
+                - { $ref: '#/components/schemas/ReclamationSaisie' }
+                - { type: object, required: [titre, description] }
+      responses:
+        '201': { $ref: '#/components/responses/Reclamation' }
+        '400': { $ref: '#/components/responses/Invalide' }
+  /reclamations/{id}:
+    parameters: [{ $ref: '#/components/parameters/id' }]
+    get:
+      tags: [Réclamations]
+      summary: Consulter une réclamation et ses pièces jointes
+      responses:
+        '200': { $ref: '#/components/responses/Reclamation' }
+        '404': { $ref: '#/components/responses/Introuvable' }
+    patch:
+      tags: [Réclamations]
+      summary: Modifier sa réclamation tant qu'elle est ouverte
+      requestBody:
+        required: true
+        content: { application/json: { schema: { $ref: '#/components/schemas/ReclamationSaisie' } } }
+      responses:
+        '200': { $ref: '#/components/responses/Reclamation' }
+        '403': { $ref: '#/components/responses/Interdit' }
+        '409': { $ref: '#/components/responses/Conflit' }
+    delete:
+      tags: [Réclamations]
+      summary: Supprimer définitivement (administrateur)
+      responses:
+        '204': { description: Réclamation supprimée }
+        '403': { $ref: '#/components/responses/Interdit' }
+        '404': { $ref: '#/components/responses/Introuvable' }
+  /reclamations/{id}/pieces-jointes:
+    parameters: [{ $ref: '#/components/parameters/id' }]
+    get:
+      tags: [Réclamations]
+      summary: Lister les pièces jointes
+      responses:
+        '200': { description: Pièces jointes }
+        '404': { $ref: '#/components/responses/Introuvable' }
+    post:
+      tags: [Réclamations]
+      summary: Ajouter des pièces jointes
+      description: Cinq fichiers de 5 Mo maximum. Formats PNG, JPEG, WEBP, PDF ou TXT.
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              required: [fichiers]
+              properties:
+                fichiers: { type: array, maxItems: 5, items: { type: string, format: binary } }
+      responses:
+        '201': { description: Fichiers enregistrés }
+        '403': { $ref: '#/components/responses/Interdit' }
+        '413': { description: Fichier trop volumineux }
+        '415': { description: Type de fichier refusé }
+  /reclamations/{id}/pieces-jointes/{pieceId}:
+    get:
+      tags: [Réclamations]
+      summary: Télécharger une pièce jointe
+      parameters:
+        - { $ref: '#/components/parameters/id' }
+        - { name: pieceId, in: path, required: true, schema: { type: integer } }
+      responses:
+        '200':
+          description: Contenu du fichier
+          content: { application/octet-stream: { schema: { type: string, format: binary } } }
+        '404': { $ref: '#/components/responses/Introuvable' }
+
+  /techniciens:
+    get:
+      tags: [Interventions]
+      summary: Lister les techniciens actifs et leur charge
+      responses:
+        '200': { description: 'Techniciens, du moins au plus chargé' }
+        '403': { $ref: '#/components/responses/Interdit' }
+  /reclamations/{id}/affectation:
+    post:
+      tags: [Interventions]
+      summary: Affecter ou réaffecter un technicien
+      parameters: [{ $ref: '#/components/parameters/id' }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [technicienId]
+              properties:
+                technicienId: { type: integer, example: 3 }
+                commentaire: { type: string }
+      responses:
+        '200': { $ref: '#/components/responses/Reclamation' }
+        '400': { $ref: '#/components/responses/Invalide' }
+        '403': { $ref: '#/components/responses/Interdit' }
+        '409': { $ref: '#/components/responses/Conflit' }
+  /reclamations/{id}/prise-en-charge:
+    post:
+      tags: [Interventions]
+      summary: Prendre soi-même une réclamation ouverte
+      parameters: [{ $ref: '#/components/parameters/id' }]
+      responses:
+        '200': { $ref: '#/components/responses/Reclamation' }
+        '403': { $ref: '#/components/responses/Interdit' }
+        '409': { $ref: '#/components/responses/Conflit' }
+  /reclamations/{id}/statut:
+    patch:
+      tags: [Interventions]
+      summary: Changer le statut
+      description: Le technicien affecté traite l'incident ; l'auteur clôture ou rouvre une réclamation résolue. Un rejet exige un commentaire.
+      parameters: [{ $ref: '#/components/parameters/id' }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [statut]
+              properties:
+                statut: { $ref: '#/components/schemas/Statut' }
+                commentaire: { type: string }
+      responses:
+        '200': { $ref: '#/components/responses/Reclamation' }
+        '403': { $ref: '#/components/responses/Interdit' }
+        '409': { $ref: '#/components/responses/Conflit' }
+  /reclamations/{id}/priorite:
+    patch:
+      tags: [Interventions]
+      summary: Changer la priorité
+      parameters: [{ $ref: '#/components/parameters/id' }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { type: object, required: [priorite], properties: { priorite: { $ref: '#/components/schemas/Priorite' } } }
+      responses:
+        '200': { $ref: '#/components/responses/Reclamation' }
+        '403': { $ref: '#/components/responses/Interdit' }
+        '409': { $ref: '#/components/responses/Conflit' }
+  /reclamations/{id}/historique:
+    get:
+      tags: [Interventions]
+      summary: Consulter l'historique des interventions
+      parameters: [{ $ref: '#/components/parameters/id' }]
+      responses:
+        '200': { description: Actions dans l'ordre chronologique }
+        '404': { $ref: '#/components/responses/Introuvable' }
+
+  /reclamations/{id}/commentaires:
+    parameters: [{ $ref: '#/components/parameters/id' }]
+    get:
+      tags: [Communication]
+      summary: Lire les échanges
+      responses:
+        '200': { description: Commentaires (les notes internes sont masquées aux utilisateurs) }
+        '404': { $ref: '#/components/responses/Introuvable' }
+    post:
+      tags: [Communication]
+      summary: Ajouter un commentaire
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [contenu]
+              properties:
+                contenu: { type: string, example: Je passe demain à 9 h. }
+                interne: { type: boolean, default: false, description: Réservé à l'équipe technique }
+      responses:
+        '201': { description: Commentaire ajouté }
+        '403': { $ref: '#/components/responses/Interdit' }
+        '409': { $ref: '#/components/responses/Conflit' }
+  /notifications:
+    get:
+      tags: [Communication]
+      summary: Lire ses notifications
+      parameters:
+        - { $ref: '#/components/parameters/page' }
+        - { $ref: '#/components/parameters/limite' }
+        - { name: nonLues, in: query, schema: { type: boolean, default: false } }
+      responses: { '200': { description: Notifications et nombre de non lues } }
+  /notifications/{id}/lue:
+    patch:
+      tags: [Communication]
+      summary: Marquer une notification comme lue
+      parameters: [{ $ref: '#/components/parameters/id' }]
+      responses:
+        '200': { description: Notification lue }
+        '404': { $ref: '#/components/responses/Introuvable' }
+  /notifications/lues:
+    patch:
+      tags: [Communication]
+      summary: Marquer toutes ses notifications comme lues
+      responses: { '200': { description: Nombre de notifications modifiées } }
+
+  /statistiques:
+    get:
+      tags: [Statistiques]
+      summary: Tableau de bord général
+      responses:
+        '200': { description: 'Totaux, en cours, résolues, délai moyen et répartitions' }
+        '403': { $ref: '#/components/responses/Interdit' }
+  /statistiques/techniciens:
+    get:
+      tags: [Statistiques]
+      summary: Performances des techniciens
+      responses:
+        '200': { description: 'Affectées, résolues, taux et délai moyen par technicien' }
+        '403': { $ref: '#/components/responses/Interdit' }
+
+components:
+  securitySchemes:
+    jwt: { type: http, scheme: bearer, bearerFormat: JWT }
+  parameters:
+    id: { name: id, in: path, required: true, schema: { type: integer, minimum: 1 } }
+    page: { name: page, in: query, schema: { type: integer, minimum: 1, default: 1 } }
+    limite: { name: limite, in: query, schema: { type: integer, minimum: 1, maximum: 100, default: 20 } }
+  requestBodies:
+    Inscription:
+      required: true
+      content: { application/json: { schema: { $ref: '#/components/schemas/Inscription' } } }
+  responses:
+    Utilisateur:
+      description: Compte utilisateur
+      content: { application/json: { schema: { $ref: '#/components/schemas/Utilisateur' } } }
+    Reclamation:
+      description: Réclamation
+      content: { application/json: { schema: { $ref: '#/components/schemas/Reclamation' } } }
+    Invalide: { description: Données invalides, content: { application/json: { schema: { $ref: '#/components/schemas/Erreur' } } } }
+    NonAuthentifie: { description: Authentification absente ou incorrecte, content: { application/json: { schema: { $ref: '#/components/schemas/Erreur' } } } }
+    Interdit: { description: Permission insuffisante, content: { application/json: { schema: { $ref: '#/components/schemas/Erreur' } } } }
+    Introuvable: { description: Ressource introuvable, content: { application/json: { schema: { $ref: '#/components/schemas/Erreur' } } } }
+    Conflit: { description: Action incompatible avec l'état actuel, content: { application/json: { schema: { $ref: '#/components/schemas/Erreur' } } } }
+  schemas:
+    Role: { type: string, enum: [ADMINISTRATEUR, SUPERVISEUR, TECHNICIEN, UTILISATEUR] }
+    Statut: { type: string, enum: [OUVERTE, AFFECTEE, EN_COURS, EN_ATTENTE, RESOLUE, CLOTUREE, REJETEE] }
+    Priorite: { type: string, enum: [BASSE, NORMALE, HAUTE, CRITIQUE] }
+    Categorie: { type: string, enum: [INFORMATIQUE, RESEAU, ELECTRICITE, PLOMBERIE, MOBILIER, ADMINISTRATIF, AUTRE] }
+    Erreur:
+      type: object
+      properties:
+        erreur: { type: string }
+        details:
+          type: array
+          items: { type: object, properties: { champ: { type: string }, message: { type: string } } }
+    Page:
+      type: object
+      properties: { total: { type: integer }, page: { type: integer }, limite: { type: integer } }
+    Identite:
+      type: object
+      properties:
+        nom: { type: string, example: Ndiaye }
+        prenom: { type: string, example: Moussa }
+        email: { type: string, format: email, example: moussa@example.com }
+        telephone: { type: string, nullable: true, example: '770000000' }
+    Inscription:
+      allOf:
+        - { $ref: '#/components/schemas/Identite' }
+        - type: object
+          required: [nom, prenom, email, motDePasse]
+          properties: { motDePasse: { type: string, format: password, minLength: 8 } }
+    Utilisateur:
+      allOf:
+        - { $ref: '#/components/schemas/Identite' }
+        - type: object
+          properties:
+            id: { type: integer }
+            role: { $ref: '#/components/schemas/Role' }
+            actif: { type: boolean }
+            date_creation: { type: string, format: date-time }
+            permissions: { type: array, items: { type: string }, description: Présent sur /profil }
+    RoleDetail:
+      type: object
+      properties:
+        nom: { $ref: '#/components/schemas/Role' }
+        description: { type: string }
+        permissions: { type: array, items: { type: string } }
+    ReclamationSaisie:
+      type: object
+      properties:
+        titre: { type: string, minLength: 3, maxLength: 150, example: Imprimante en panne }
+        description: { type: string, minLength: 5, example: L'imprimante n'imprime plus depuis hier. }
+        categorie: { $ref: '#/components/schemas/Categorie' }
+        localisation: { type: string, nullable: true, example: Bureau 204 }
+    Reclamation:
+      allOf:
+        - { $ref: '#/components/schemas/ReclamationSaisie' }
+        - type: object
+          properties:
+            id: { type: integer }
+            reference: { type: string, example: REC-00001 }
+            priorite: { $ref: '#/components/schemas/Priorite' }
+            statut: { $ref: '#/components/schemas/Statut' }
+            auteur_id: { type: integer }
+            auteur: { type: string }
+            technicien_id: { type: integer, nullable: true }
+            technicien: { type: string, nullable: true }
+            date_creation: { type: string, format: date-time }
+            date_maj: { type: string, format: date-time }
+            date_affectation: { type: string, format: date-time, nullable: true }
+            date_resolution: { type: string, format: date-time, nullable: true }
+            date_cloture: { type: string, format: date-time, nullable: true }

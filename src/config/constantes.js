@@ -1,0 +1,18 @@
+const STATUTS = ['OUVERTE', 'AFFECTEE', 'EN_COURS', 'EN_ATTENTE', 'RESOLUE', 'CLOTUREE', 'REJETEE'];
+const PRIORITES = ['BASSE', 'NORMALE', 'HAUTE', 'CRITIQUE'];
+const CATEGORIES = ['INFORMATIQUE', 'RESEAU', 'ELECTRICITE', 'PLOMBERIE', 'MOBILIER', 'ADMINISTRATIF', 'AUTRE'];
+const ROLES = ['ADMINISTRATEUR', 'SUPERVISEUR', 'TECHNICIEN', 'UTILISATEUR'];
+
+// Cycle de vie : statut actuel -> statuts possibles.
+// Le passage à AFFECTEE se fait uniquement par l'affectation d'un technicien.
+const TRANSITIONS = {
+  OUVERTE: ['REJETEE'],
+  AFFECTEE: ['EN_COURS', 'REJETEE'],
+  EN_COURS: ['EN_ATTENTE', 'RESOLUE'],
+  EN_ATTENTE: ['EN_COURS', 'RESOLUE'],
+  RESOLUE: ['CLOTUREE', 'EN_COURS'],
+  CLOTUREE: [],
+  REJETEE: [],
+};
+
+module.exports = { STATUTS, PRIORITES, CATEGORIES, ROLES, TRANSITIONS };
